@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistema de Estoque & Faturamento</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<style>
+  :root{
+    --bg:#0f1115;--panel:#171a21;--panel2:#1d212b;--line:#2a2f3a;
+    --txt:#e9edf4;--mut:#9aa4b2;--mut2:#6b7482;
+    --azul:#2b6cff;--azul2:#1a4fd6;--verde:#27c08a;--amarelo:#f2b23e;--laranja:#f2873e;--vermelho:#ef5a5a;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--txt);-webkit-font-smoothing:antialiased;min-height:100vh}
+  button{font-family:inherit}
+  .screen{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  .spin{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--azul);border-radius:50%;animation:sp 1s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .box{max-width:400px;text-align:center}.box h1{font-size:19px;margin-bottom:8px}.box p{color:var(--mut);font-size:14px;line-height:1.5}
+  /* LOGIN */
+  .login{width:100%;max-width:360px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:30px 26px}
+  .login .logo{width:52px;height:52px;border-radius:13px;background:linear-gradient(135deg,var(--azul),#5b86ff);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px;margin:0 auto 16px}
+  .login h1{font-size:18px;text-align:center}.login .sub{font-size:13px;color:var(--mut);text-align:center;margin:4px 0 22px}
+  .fld{margin-bottom:14px}.fld label{display:block;font-size:12.5px;color:var(--mut);margin-bottom:6px;font-weight:600}
+  .fld input,.fld select{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:12px 13px;border-radius:10px;font-size:15px;outline:none}
+  .fld input:focus,.fld select:focus{border-color:var(--azul)}
+  .err{color:var(--vermelho);font-size:13px;text-align:center;min-height:18px;margin-bottom:6px}
+  /* BUTTONS */
+  .btn{border:none;border-radius:10px;padding:11px 16px;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:.12s}
+  .btn.pri{background:var(--azul);color:#fff}.btn.pri:hover{background:var(--azul2)}
+  .btn.ok{background:#15402e;color:var(--verde);border:1px solid #2a6b52}.btn.ok:hover{background:#1a5038}
+  .btn.ghost{background:var(--panel2);color:var(--txt);border:1px solid var(--line)}.btn.ghost:hover{border-color:var(--mut2)}
+  .btn.danger{background:#3a1a1a;color:var(--vermelho);border:1px solid #5a2a2a}.btn.danger:hover{background:#4a2020}
+  .btn.sm{padding:7px 11px;font-size:12.5px}.btn.block{width:100%;justify-content:center;padding:13px}.btn:disabled{opacity:.5;cursor:default}
+  /* TOPBAR */
+  .topbar{position:sticky;top:0;z-index:30;background:rgba(15,17,21,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  .topin{max-width:1200px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:13px;flex-wrap:wrap}
+  .logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,var(--azul),#5b86ff);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px}
+  .brand b{font-size:15px;font-weight:700;display:block;line-height:1.1}.brand span{font-size:11.5px;color:var(--mut)}
+  .who{margin-left:auto;display:flex;align-items:center;gap:12px;font-size:13px;color:var(--mut)}.who b{color:var(--txt)}
+  .pres{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--verde);background:#15352a;padding:5px 11px;border-radius:20px}
+  .pres .pdot{width:8px;height:8px;border-radius:50%;background:var(--verde);box-shadow:0 0 6px var(--verde)}
+  nav{max-width:1200px;margin:0 auto;padding:0 20px;display:flex;gap:4px;overflow-x:auto}
+  nav button{flex:none;background:none;border:none;color:var(--mut);font-size:14px;font-weight:600;padding:13px 15px;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+  nav button.on{color:var(--txt);border-bottom-color:var(--azul)}
+  nav button .pill{display:inline-block;min-width:18px;padding:1px 6px;margin-left:6px;border-radius:20px;background:var(--vermelho);color:#fff;font-size:11px;font-weight:700;vertical-align:middle}
+  /* TICKER */
+  #ticker{display:none;background:#2a1d10;border-bottom:1px solid #4a3418;overflow:hidden;white-space:nowrap}
+  #ticker.show{display:block}
+  #ticker .move{display:inline-block;padding:7px 0;animation:tk 28s linear infinite;font-size:12.5px;font-weight:700;will-change:transform}
+  #ticker .it{margin:0 24px}
+  #ticker .it.ofic{color:#ffe14d;text-shadow:0 0 5px rgba(255,225,77,.95),0 0 11px rgba(255,225,77,.6)}
+  #ticker .it.abas{color:#ff4040;text-shadow:0 0 5px rgba(255,64,64,.95),0 0 12px rgba(255,64,64,.65)}
+  @keyframes tk{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+  /* LAYOUT */
+  .wrap{max-width:1200px;margin:0 auto;padding:22px 20px 60px}
+  .head{display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+  h2.sec{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}.head .btn{margin-left:auto}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-bottom:24px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px}
+  .kpi .v{font-size:26px;font-weight:800;letter-spacing:-.5px}.kpi .l{font-size:12.5px;color:var(--mut);margin-top:3px}
+  .kpi.alert{border-color:#5a2a2a;background:linear-gradient(180deg,#241519,var(--panel))}.kpi.alert .v{color:var(--vermelho)}
+  .kpi.warn{border-color:#5a4418;background:linear-gradient(180deg,#241e10,var(--panel))}.kpi.warn .v{color:var(--amarelo)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:820px){.grid2{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}.card h3{font-size:14px;margin-bottom:12px}
+  .bar{display:flex;align-items:center;gap:10px;margin:9px 0;font-size:13px}.bar .nm{width:92px;color:var(--mut)}
+  .bar .tk{flex:1;height:9px;background:var(--panel2);border-radius:6px;overflow:hidden}.bar .tk i{display:block;height:100%;background:linear-gradient(90deg,var(--azul),#5b86ff);border-radius:6px}
+  .bar .qt{width:34px;text-align:right;font-weight:700}
+  /* CHIPS + TOOLBAR */
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .chip{background:var(--panel);border:1px solid var(--line);color:var(--mut);padding:8px 13px;border-radius:30px;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+  .chip:hover{border-color:var(--mut2)}.chip.on{color:var(--txt);border-color:var(--azul);background:#15203a}
+  .chip .dot{width:9px;height:9px;border-radius:50%}
+  .tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;align-items:center}
+  .tools input,.tools select{background:var(--panel);border:1px solid var(--line);color:var(--txt);padding:10px 12px;border-radius:10px;font-size:14px;outline:none}
+  .tools input.search{min-width:200px;flex:1}.tools input:focus,.tools select:focus{border-color:var(--azul)}
+  .count{font-size:13px;color:var(--mut);margin-left:auto;white-space:nowrap}
+  /* TABLE */
+  .tblwrap{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow-x:auto;overflow-y:hidden;transform:rotateX(180deg)}
+  .tblwrap>table{transform:rotateX(180deg)}
+  .tblwrap::-webkit-scrollbar{height:13px}
+  .tblwrap::-webkit-scrollbar-track{background:#12151c;border-radius:6px}
+  .tblwrap::-webkit-scrollbar-thumb{background:#3a4150;border-radius:6px}
+  .tblwrap::-webkit-scrollbar-thumb:hover{background:#4a5160}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;padding:11px 14px;background:var(--panel2);color:var(--mut);font-weight:600;font-size:12px;letter-spacing:.03em;text-transform:uppercase;cursor:pointer;white-space:nowrap}
+  th:hover{color:var(--txt)}
+  td{padding:7px 11px;border-top:1px solid var(--line);white-space:nowrap}tr:hover td{background:#191d26}
+  .mono{font-family:"SF Mono",Menlo,Consolas,monospace;font-size:12.5px;color:var(--mut)}.r{text-align:right}
+  .tag{display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:20px;font-size:11.5px;font-weight:700}
+  .tag .dot{width:8px;height:8px;border-radius:50%}
+  .tag.fis{background:#15352a;color:var(--verde)}.tag.fis .dot{background:var(--verde)}
+  .tag.tra{background:#15293a;color:#6fb4ff}.tag.tra .dot{background:#6fb4ff}
+  .tag.pen{background:#3a2a15;color:var(--laranja)}.tag.pen .dot{background:var(--laranja)}
+  .tag.ag{background:#3a3115;color:var(--amarelo)}
+  .tag.ven{background:#20242e;color:var(--mut)}.tag.ven .dot{background:var(--mut2)}
+  .tag.sim{background:#15352a;color:var(--verde)}.tag.nao{background:#3a2a15;color:var(--laranja)}
+  .dias{font-weight:700}.dias.ok{color:var(--verde)}.dias.med{color:var(--amarelo)}.dias.old{color:var(--vermelho)}
+  .actions{display:flex;gap:6px}
+  .empty{padding:44px;text-align:center;color:var(--mut)}
+  .note{font-size:12.5px;color:var(--mut);background:#1a2130;border:1px solid #243049;border-radius:10px;padding:11px 14px;margin-bottom:16px;line-height:1.5}.note b{color:#8fb4ff}
+  /* chave segmented */
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  .seg button{background:var(--panel2);border:none;color:var(--mut);padding:6px 10px;font-size:12.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;border-right:1px solid var(--line)}
+  .seg button:last-child{border-right:none}
+  .seg button.on.pend{background:#15402e;color:var(--verde)}
+  .seg button.on.ofic{background:#3a2a15;color:var(--laranja)}
+  .seg button.on.abas{background:#15293a;color:#6fd3ff}
+  /* MODAL */
+  .ov{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(3px);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:28px 16px;overflow:auto}
+  .modal{width:100%;max-width:560px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px}
+  .modal h3{font-size:17px;margin-bottom:4px}.modal .msub{font-size:13px;color:var(--mut);margin-bottom:18px}
+  .frm{display:grid;grid-template-columns:1fr 1fr;gap:12px}.frm .full{grid-column:1/-1}
+  .frm label{display:block;font-size:12px;color:var(--mut);margin-bottom:5px;font-weight:600}
+  .frm input,.frm select{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:10px 12px;border-radius:9px;font-size:14px;outline:none}
+  .frm input:focus,.frm select:focus{border-color:var(--azul)}
+  .mfoot{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}.mfoot .left{margin-right:auto}
+  #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:#232936;border:1px solid var(--line);color:var(--txt);padding:12px 20px;border-radius:12px;font-size:14px;z-index:80;opacity:0;transition:.25s;pointer-events:none;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}#toast.ok{border-color:#2a6b52}#toast.bad{border-color:#6b2a2a}
+  @media(max-width:600px){.hidem{display:none}.wrap{padding:16px 12px 60px}.frm{grid-template-columns:1fr}}
+  /* Impressão: gerada numa folha A4 isolada (ver printContent no script) */
+</style>
+</head>
+<body>
+<div id="root"><div class="screen"><div class="spin"></div></div></div>
+<div id="modal"></div>
+<div id="toast"></div>
+
+<script>
+/* ============ util ============ */
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const BRL=n=>(typeof n==='number'&&!isNaN(n))?n.toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0}):'—';
+const num=v=>{if(typeof v==='number')return v;if(!v)return 0;const s=String(v).replace(/[^\d,.-]/g,'').replace(/\./g,'').replace(',','.');const n=parseFloat(s);return isNaN(n)?0:n;};
+const hojeISO=()=>new Date().toISOString().slice(0,10);
+const fmtD=s=>s?String(s).slice(0,10).split('-').reverse().join('/'):'—';
+const up=s=>(s||'').toString().trim().toUpperCase();
+const sani=s=>String(s||'').trim().replace(/[^A-Za-z0-9]/g,'_')||('x'+Date.now());
+const FILIAIS=['LAGES','ITAJAI','MAFRA','JOINVILLE'];
+const VENDEDORES=['MAURO','CLAYTON'];
+/* status do caminhão */
+const ST={
+  'FÍSICO':{lbl:'Em loja',cls:'fis'},'TRÂNSITO':{lbl:'Em trânsito',cls:'tra'},
+  'PENDENTE':{lbl:'Vendido · aguardando entrega',cls:'pen'},'VENDIDO':{lbl:'Vendido e entregue',cls:'ven'}
+};
+const stInfo=s=>ST[up(s)]||{lbl:esc(s||'—'),cls:'ven'};
+const disponivel=e=>['FÍSICO','TRÂNSITO'].includes(up(e.status));
+/* chave */
+const CH={'PENDURADA':{lbl:'Pendurada',ic:'🔑',k:'pend'},'OFICINA':{lbl:'Oficina',ic:'🔧',k:'ofic'},'ABASTECIMENTO':{lbl:'Abastecimento',ic:'⛽',k:'abas'}};
+const chaveDe=e=>up(e.chave)&&CH[up(e.chave)]?up(e.chave):'PENDURADA';
+function toast(msg,kind){const t=$('#toast');t.textContent=msg;t.className='show '+(kind||'');setTimeout(()=>t.className='',2600);}
+function diasEst(e){const base=e.entrada||e.emissao;if(base){const d=Math.floor((Date.now()-new Date(base).getTime())/86400000);if(d>=0)return d;}return +e.dias||0;}
+function diasCls(d){d=+d||0;return d>=120?'old':d>=60?'med':'ok';}
+
+/* ============ estado ============ */
+let db=null, sb=null, me=null, usuarios=[], dl=null;
+let estoque=[], fat=[];
+let cur='painel', ready=false, peers=[];
+let eState={q:'',filial:'',grupo:'TODOS',key:'dias',dir:-1};
+let fState={q:'',mes:'',vend:''};
+
+/* ============ boot ============ */
+init();
+async function init(){
+  const URL=window.SUPABASE_URL, KEY=window.SUPABASE_KEY;
+  if(!URL||!KEY||String(URL).indexOf('COLE_AQUI')>=0){return dbError('Falta configurar o banco de dados. Abra o arquivo config.js e cole o endereço (URL) e a chave do Supabase.');}
+  try{ sb=supabase.createClient(URL,KEY); db=makeDB(); }catch(e){ return dbError('Não consegui iniciar o banco de dados. Confira o config.js.'); }
+  try{const s=await db.doc('config/usuarios').get();usuarios=(s.exists&&s.data().lista)?s.data().lista:[];}catch(e){usuarios=[];}
+  const sess=localStorage.getItem('bkf_user');
+  if(sess){try{me=JSON.parse(sess);}catch(e){me=null;}}
+  if(me) startApp(); else showLogin();
+}
+function makeDB(){
+  const snapDoc=row=>({id:row.id,exists:true,data:()=>row.data});
+  return {
+    collection(name){return {
+      onSnapshot(cb,err){
+        const load=()=>sb.from(name).select('*').then(({data,error})=>{if(error){if(err)err(error);return;}cb({docs:(data||[]).map(snapDoc)});});
+        load();
+        const ch=sb.channel('rt_'+name).on('postgres_changes',{event:'*',schema:'public',table:name},load).subscribe();
+        return ()=>{try{sb.removeChannel(ch);}catch(e){}};
+      },
+      async get(){const {data}=await sb.from(name).select('*');return {docs:(data||[]).map(snapDoc)};}
+    };},
+    doc(path){const i=path.indexOf('/');const coll=path.slice(0,i),id=path.slice(i+1);return {
+      async get(){const {data}=await sb.from(coll).select('*').eq('id',id).maybeSingle();return data?{exists:true,data:()=>data.data}:{exists:false,data:()=>null};},
+      async set(obj){const {error}=await sb.from(coll).upsert({id,data:obj});if(error)throw error;},
+      async update(obj){const r=await sb.from(coll).select('data').eq('id',id).maybeSingle();const cur=r.data&&r.data.data?r.data.data:{};const merged=Object.assign({},cur,obj);const {error}=await sb.from(coll).upsert({id,data:merged});if(error)throw error;},
+      async delete(){const {error}=await sb.from(coll).delete().eq('id',id);if(error)throw error;}
+    };}
+  };
+}
+function dbError(msg){$('#root').innerHTML='<div class="screen"><div class="box"><h1>Sistema de Estoque & Faturamento</h1><p>'+esc(msg)+'</p></div></div>';}
+
+/* ============ login ============ */
+function showLogin(){
+  const opts=usuarios.map(u=>'<option value="'+esc(u.nome)+'">'+esc(u.nome)+'</option>').join('');
+  $('#root').innerHTML=`<div class="screen"><form class="login" id="lf">
+    <div class="logo">BKF</div><h1>Estoque & Faturamento</h1>
+    <div class="sub">Entre com seu usuário e senha</div>
+    <div class="err" id="le"></div>
+    <div class="fld"><label>Usuário</label>${usuarios.length?`<select id="lu">${opts}</select>`:`<input id="lu" placeholder="Seu nome">`}</div>
+    <div class="fld"><label>Senha</label><input id="lp" type="password" placeholder="sua senha" autocomplete="off"></div>
+    <button class="btn pri block" type="submit">Entrar</button></form></div>`;
+  $('#lf').addEventListener('submit',e=>{
+    e.preventDefault();
+    const nome=$('#lu').value.trim(),pin=$('#lp').value.trim();
+    const u=usuarios.find(x=>x.nome.toLowerCase()===nome.toLowerCase());
+    if(!u||String(u.pin)!==pin){$('#le').textContent='Usuário ou senha incorretos.';return;}
+    me={nome:u.nome,papel:u.papel||'user'};
+    localStorage.setItem('bkf_user',JSON.stringify(me));startApp();
+  });
+}
+function logout(){localStorage.removeItem('bkf_user');me=null;location.reload();}
+
+/* ============ app ============ */
+function startApp(){
+  $('#root').innerHTML=`<div class="topbar">
+    <div class="topin"><div class="logo">BKF</div>
+      <div class="brand"><b>Estoque & Faturamento</b><span>Volkswagen Caminhões e Ônibus</span></div>
+      <div class="who"><span id="presence"></span><span>Olá, <b>${esc(me.nome)}</b></span><button class="btn ghost sm" onclick="logout()">Sair</button></div>
+    </div>
+    <nav id="nav"></nav>
+    <div id="ticker"></div>
+  </div><div class="wrap" id="app"></div>`;
+  if(!ready){
+    ready=true;
+    db.collection('estoque').onSnapshot(s=>{estoque=s.docs.map(d=>Object.assign({id:d.id},d.data()));paint();},e=>console.warn(e));
+    db.collection('faturamento').onSnapshot(s=>{fat=s.docs.map(d=>Object.assign({id:d.id},d.data()));paint();},e=>console.warn(e));
+    setupPresence();
+    try{if(window.claude&&claude.use)claude.use('downloads').then(x=>{dl=x;}).catch(()=>{});}catch(e){}
+  }
+  renderNav();renderTicker();render();
+}
+async function setupPresence(){
+  try{
+    const ch=sb.channel('presenca_bkf',{config:{presence:{key:me.nome}}});
+    ch.on('presence',{event:'sync'},()=>{const st=ch.presenceState();peers=Object.keys(st).map(k=>({nome:(st[k][0]&&st[k][0].nome)||k}));renderPresence();});
+    ch.subscribe(async s=>{if(s==='SUBSCRIBED'){try{await ch.track({nome:me.nome});}catch(e){}}});
+  }catch(e){}
+}
+function renderPresence(){
+  const el=$('#presence');if(!el)return;
+  const names=[],seen={};
+  peers.forEach(p=>{const n=(p&&p.nome)?String(p.nome):'';const k=n.toLowerCase();if(n&&!seen[k]){seen[k]=1;names.push(n);}});
+  if(names.length<=1){el.innerHTML='';return;}
+  el.innerHTML=`<span class="pres"><span class="pdot"></span>${names.map(n=>esc(n)).join(' e ')} online</span>`;
+}
+const tabs=[['painel','Painel'],['estoque','Estoque'],['fat','Faturados'],['pend','Pendentes de entrega'],['chaves','Chaves'],['config','Usuários']];
+function renderNav(){
+  const nav=$('#nav');if(!nav)return;nav.innerHTML='';
+  const np=fat.filter(f=>up(f.entregue)!=='SIM').length;
+  tabs.forEach(([id,label])=>{
+    if(id==='config'&&me.papel!=='admin')return;
+    const b=document.createElement('button');b.textContent=label;if(id===cur)b.className='on';
+    if(id==='pend'&&np)b.innerHTML=label+'<span class="pill">'+np+'</span>';
+    b.onclick=()=>{cur=id;renderNav();render();window.scrollTo(0,0);};
+    nav.appendChild(b);
+  });
+}
+function renderTicker(){
+  const t=$('#ticker');if(!t)return;
+  const fora=estoque.filter(e=>up(e.status)!=='VENDIDO'&&chaveDe(e)!=='PENDURADA');
+  if(!fora.length){t.className='';t.innerHTML='';return;}
+  const item=e=>{const c=CH[chaveDe(e)];return `<span class="it ${c.k}">${c.ic} ${esc(e.modelo)} (${esc(e.chassi)}) — chave na ${esc(c.lbl)}</span>`;};
+  const seq=fora.map(item).join('');
+  t.className='show';t.innerHTML=`<div class="move">${seq}${seq}</div>`;
+}
+function paint(){renderNav();renderTicker();if($('#app'))render();}
+function render(){const f={painel,estoque:viewEstoque,chaves:viewChaves,pend:viewPend,fat:viewFat,config:viewConfig}[cur];if(f)f();}
+
+/* ============ PAINEL ============ */
+function painel(){
+  const disp=estoque.filter(disponivel);
+  const pend=estoque.filter(e=>up(e.status)==='PENDENTE');
+  const vcusto=disp.reduce((s,e)=>s+num(e.custo),0);
+  const parados=disp.filter(e=>diasEst(e)>=120).length;
+  const np=fat.filter(f=>up(f.entregue)!=='SIM').length;
+  const entregues=fat.filter(f=>up(f.entregue)==='SIM').length;
+  const chavesFora=estoque.filter(e=>up(e.status)!=='VENDIDO'&&chaveDe(e)!=='PENDURADA').length;
+  const porF={};FILIAIS.forEach(f=>porF[f]=disp.filter(e=>up(e.filial)===f).length);
+  const outras=disp.filter(e=>!FILIAIS.includes(up(e.filial))).length;if(outras)porF['OUTRAS']=outras;
+  const maxF=Math.max(...Object.values(porF),1);
+  let h=`<div class="head"><h2 class="sec">Visão geral</h2></div>
+  <div class="kpis">
+    <div class="kpi"><div class="v">${disp.length}</div><div class="l">Em loja (disponíveis)</div></div>
+    <div class="kpi"><div class="v">${BRL(vcusto)}</div><div class="l">Valor de custo em loja</div></div>
+    <div class="kpi ${np?'warn':''}"><div class="v">${np}</div><div class="l">Pendentes de entrega</div></div>
+    <div class="kpi"><div class="v">${entregues}</div><div class="l">Faturados (entregues)</div></div>
+    <div class="kpi ${parados?'alert':''}"><div class="v">${parados}</div><div class="l">Parados há 120+ dias</div></div>
+    <div class="kpi ${chavesFora?'warn':''}"><div class="v">${chavesFora}</div><div class="l">Chaves fora do gancho</div></div>
+  </div><div class="grid2">
+    <div class="card"><h3>Em loja por filial</h3>`;
+  Object.keys(porF).forEach(f=>{h+=`<div class="bar"><span class="nm">${esc(f)}</span><span class="tk"><i style="width:${porF[f]/maxF*100}%"></i></span><span class="qt">${porF[f]}</span></div>`;});
+  h+=`</div><div class="card"><h3>Faturados por mês (entregues)</h3>`;
+  const meses={};fat.filter(f=>up(f.entregue)==='SIM').forEach(f=>{const m=(f.data||'').slice(0,7);if(m)meses[m]=(meses[m]||0)+1;});
+  const mk=Object.keys(meses).sort(),maxM=Math.max(...Object.values(meses),1);
+  const nm=m=>['','jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][+m.slice(5)]+'/'+m.slice(2,4);
+  if(!mk.length)h+=`<p style="color:var(--mut);font-size:13px">Sem faturamentos ainda.</p>`;
+  mk.forEach(m=>{h+=`<div class="bar"><span class="nm">${nm(m)}</span><span class="tk"><i style="width:${meses[m]/maxM*100}%"></i></span><span class="qt">${meses[m]}</span></div>`;});
+  h+=`</div></div>`;$('#app').innerHTML=h;
+}
+
+/* ============ ESTOQUE ============ */
+const GRUPOS={LOJA:e=>up(e.status)==='FÍSICO',TRANSITO:e=>up(e.status)==='TRÂNSITO',PENDENTE:e=>up(e.status)==='PENDENTE',VENDIDO:e=>up(e.status)==='VENDIDO',TODOS:()=>true};
+function filtradosEstoque(){
+  const q=eState.q.toLowerCase();
+  return estoque.filter(GRUPOS[eState.grupo]).filter(e=>{
+    const m=!q||[e.modelo,e.chassi,e.cor,e.cambio].some(x=>(x||'').toString().toLowerCase().includes(q));
+    return m&&(!eState.filial||up(e.filial)===eState.filial);
+  });
+}
+function viewEstoque(){
+  const cont={};Object.keys(GRUPOS).forEach(g=>cont[g]=estoque.filter(GRUPOS[g]).length);
+  const chip=(g,lbl,dot)=>`<button class="chip ${eState.grupo===g?'on':''}" data-g="${g}">${dot?`<span class="dot" style="background:${dot}"></span>`:''}${lbl} <b style="color:var(--mut2)">${cont[g]}</b></button>`;
+  const h=`<div class="head"><h2 class="sec">Estoque</h2>
+    <button class="btn ghost" onclick="atualizarEstoque()">🔄 Atualizar</button>
+    <button class="btn ghost" onclick="imprimirEstoque()">🖨️ Imprimir estoque</button>
+    <button class="btn pri" onclick="formCaminhao()">+ Cadastrar</button></div>
+  <div class="chips">${chip('TODOS','Todos','')}${chip('LOJA','Em loja','var(--verde)')}${chip('TRANSITO','Em trânsito','#6fb4ff')}${chip('PENDENTE','Aguardando entrega','var(--laranja)')}${chip('VENDIDO','Vendidos','var(--mut2)')}</div>
+  <div class="tools">
+    <input class="search" id="eq" placeholder="Buscar modelo, chassi, cor..." value="${esc(eState.q)}">
+    <select id="ef"><option value="">Todas as filiais</option>${FILIAIS.map(f=>`<option ${eState.filial===f?'selected':''}>${f}</option>`).join('')}</select>
+    <span class="count" id="ec"></span>
+  </div><div class="tblwrap" id="etbl"></div>`;
+  $('#app').innerHTML=h;
+  $('#app').querySelectorAll('[data-g]').forEach(c=>c.onclick=()=>{eState.grupo=c.dataset.g;viewEstoque();});
+  $('#eq').oninput=e=>{eState.q=e.target.value;drawE();};
+  $('#ef').onchange=e=>{eState.filial=e.target.value;drawE();};
+  drawE();
+}
+function drawE(){
+  let rows=filtradosEstoque();
+  const k=eState.key,dir=eState.dir;
+  rows.sort((a,b)=>{let x=k==='dias'?diasEst(a):a[k],y=k==='dias'?diasEst(b):b[k];if(typeof x==='string'){x=x.toLowerCase();y=(y||'').toLowerCase();}return(x>y?1:x<y?-1:0)*dir;});
+  const ec=$('#ec');if(ec)ec.textContent=rows.length+' veículo'+(rows.length!==1?'s':'');
+  const th=(key,l,c='')=>`<th class="${c}" data-k="${key}">${l}${eState.key===key?(eState.dir>0?' ▲':' ▼'):''}</th>`;
+  let h=`<table><thead><tr>${th('modelo','Modelo')}${th('chassi','Chassi')}${th('cor','Cor','hidem')}${th('ano','Ano','hidem')}${th('filial','Filial')}${th('dias','Dias','r')}${th('preco','Preço','r')}${th('status','Status')}<th>Ação</th></tr></thead><tbody>`;
+  if(!rows.length)h+=`<tr><td colspan="9"><div class="empty">Nenhum veículo aqui.</div></td></tr>`;
+  rows.forEach(e=>{const d=diasEst(e),si=stInfo(e.status);
+    let act='';
+    if(disponivel(e))act=`<button class="btn pri sm" onclick="marcarVendido('${esc(e.id)}')">Vendido</button><button class="btn ghost sm" onclick="formCaminhao('${esc(e.id)}')">Editar</button>`;
+    else if(up(e.status)==='PENDENTE')act=`<button class="btn ok sm" onclick="entregarEstoque('${esc(e.id)}')">✓ Dar baixa</button>`;
+    else act=`<span class="tag ven"><span class="dot"></span>Entregue</span>`;
+    act+=`<button class="btn ghost sm" title="Imprimir termo de entrega" onclick="termoDoEstoque('${esc(e.id)}')">🖨️</button>`;
+    h+=`<tr>
+      <td>${esc(e.modelo)||'—'}</td><td class="mono">${esc(e.chassi)}</td>
+      <td class="hidem">${esc(e.cor)||'—'}</td><td class="hidem">${esc(e.ano)||'—'}</td>
+      <td>${esc(e.filial)}</td><td class="r"><span class="dias ${diasCls(d)}">${d}</span></td>
+      <td class="r">${BRL(num(e.preco))}</td>
+      <td><span class="tag ${si.cls}"><span class="dot"></span>${si.lbl}</span></td>
+      <td><div class="actions">${act}</div></td></tr>`;});
+  h+=`</tbody></table>`;
+  const t=$('#etbl');if(t){t.innerHTML=h;
+    t.querySelectorAll('th[data-k]').forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(eState.key===k)eState.dir*=-1;else{eState.key=k;eState.dir=1;}drawE();});
+  }
+}
+async function atualizarEstoque(){
+  try{
+    const [s1,s2]=await Promise.all([db.collection('estoque').get(),db.collection('faturamento').get()]);
+    estoque=s1.docs.map(d=>Object.assign({id:d.id},d.data()));
+    fat=s2.docs.map(d=>Object.assign({id:d.id},d.data()));
+    paint();toast('Estoque atualizado','ok');
+  }catch(e){toast('Erro ao atualizar','bad');}
+}
+function sitLabel(s){s=up(s);return s==='FÍSICO'?'Físico':s==='TRÂNSITO'?'Em trânsito':s==='PENDENTE'?'Vendido (aguardando)':s==='VENDIDO'?'Vendido':esc(s);}
+function estoqueListaHTML(rows){
+  const hoje=new Date().toLocaleDateString('pt-BR');
+  const cols=['Modelo','Filial','Chassi','Cor','Ano','Valor','Situação'];
+  const fisico=rows.filter(e=>up(e.status)==='FÍSICO').length;
+  const transito=rows.filter(e=>up(e.status)==='TRÂNSITO').length;
+  const agora=new Date().toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  let r=`<div class="lista-wrap">
+    <div class="lista-head"><div class="lista-title">ESTOQUE DE VEÍCULOS</div><div class="lista-date">${agora}</div></div>
+    <div class="lista-sub"><b>Em loja: ${fisico}</b> &nbsp;·&nbsp; <b>Em trânsito: ${transito}</b> &nbsp;·&nbsp; Total: ${rows.length}</div>
+    <table class="lista"><thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>`;
+  rows.forEach(e=>{const vals=[e.modelo,e.filial,e.chassi,e.cor,e.ano,'R$ '+num(e.preco).toLocaleString('pt-BR'),sitLabel(e.status)];
+    r+=`<tr>${vals.map((v,i)=>`<td${i===5?' class="r"':''}>${esc(v==null?'':v)}</td>`).join('')}</tr>`;});
+  r+=`</tbody></table></div>`;return r;
+}
+function imprimirEstoque(){
+  let rows=estoque.filter(disponivel);
+  if(!rows.length){toast('Nenhum veículo em estoque para imprimir','bad');return;}
+  rows.sort((a,b)=>(a.filial||'').localeCompare(b.filial||'')||(a.modelo||'').localeCompare(b.modelo||''));
+  printContent(estoqueListaHTML(rows),'Estoque');
+}
+/* dar baixa direto do estoque (caminhão pendente) */
+function entregarEstoque(id){
+  const f=fat.find(x=>x.baixaDe===id&&up(x.entregue)!=='SIM');
+  if(!f){toast('Faturamento não encontrado','bad');return;}
+  formEntrega(f.id);
+}
+
+/* ============ CHAVES ============ */
+function viewChaves(){
+  let h=`<div class="head"><h2 class="sec">Controle de chaves</h2></div>
+  <div class="note">Caminhões no pátio (os já entregues não aparecem). Marque onde está a chave de cada um. Quando alguma sair do gancho, aparece na <b>faixa girando no topo</b>.</div>
+  <div class="tools"><input class="search" id="kq" placeholder="Buscar modelo, chassi..." value=""><span class="count" id="kc"></span></div>
+  <div class="tblwrap" id="ktbl"></div>`;
+  $('#app').innerHTML=h;
+  $('#kq').oninput=()=>drawK();
+  drawK();
+}
+function drawK(){
+  const q=($('#kq')?$('#kq').value:'').toLowerCase();
+  let rows=estoque.filter(e=>up(e.status)!=='VENDIDO').filter(e=>!q||[e.modelo,e.chassi].some(x=>(x||'').toString().toLowerCase().includes(q)));
+  rows.sort((a,b)=>{const ca=chaveDe(a)==='PENDURADA'?1:0,cb=chaveDe(b)==='PENDURADA'?1:0;if(ca!==cb)return ca-cb;return (a.modelo||'').localeCompare(b.modelo||'');});
+  const kc=$('#kc');if(kc)kc.textContent=rows.length+' caminhão'+(rows.length!==1?'es':'');
+  let h=`<table><thead><tr><th>Modelo</th><th>Chassi</th><th class="hidem">Filial</th><th>Chave</th></tr></thead><tbody>`;
+  if(!rows.length)h+=`<tr><td colspan="4"><div class="empty">Nenhum caminhão no pátio.</div></td></tr>`;
+  rows.forEach(e=>{const atu=chaveDe(e);
+    const seg=Object.keys(CH).map(k=>{const c=CH[k];return `<button class="${atu===k?'on '+c.k:''}" onclick="setChave('${esc(e.id)}','${k}')">${c.ic} ${c.lbl}</button>`;}).join('');
+    h+=`<tr><td>${esc(e.modelo)||'—'}</td><td class="mono">${esc(e.chassi)}</td><td class="hidem">${esc(e.filial)}</td><td><div class="seg">${seg}</div></td></tr>`;});
+  h+=`</tbody></table>`;
+  const t=$('#ktbl');if(t)t.innerHTML=h;
+}
+async function setChave(id,val){
+  try{await db.doc('estoque/'+id).update({chave:val,chaveEm:Date.now(),chavePor:me.nome});toast('Chave: '+CH[val].lbl,'ok');}
+  catch(e){toast('Erro ao salvar','bad');}
+}
+
+/* ============ PENDENTES ============ */
+function viewPend(){
+  const rows=fat.filter(f=>up(f.entregue)!=='SIM').sort((a,b)=>(a.data||'').localeCompare(b.data||''));
+  let h=`<div class="head"><h2 class="sec">Pendentes de entrega</h2></div>
+  <div class="note">Caminhões <b>vendidos aguardando entrega</b>. Clique em <b>✓ Entregue</b> quando o caminhão for entregue — ele vai pedir os dados da venda (cliente, nº da nota, vendedor, banco e valor) e depois vai para o Faturamento como vendido.</div>`;
+  if(!rows.length){h+=`<div class="card"><div class="empty">Nenhum caminhão aguardando entrega. Tudo entregue. ✓</div></div>`;$('#app').innerHTML=h;return;}
+  h+=`<div class="tblwrap"><table><thead><tr><th>Data venda</th><th>Cliente</th><th>Modelo</th><th class="hidem">Chassi</th><th>Situação</th><th>Ação</th></tr></thead><tbody>`;
+  rows.forEach(f=>{h+=`<tr><td>${fmtD(f.data)}</td><td>${esc(f.cliente)||'—'}</td><td>${esc(f.modelo)||'—'}</td><td class="hidem mono">${esc(f.chassi)||'—'}</td><td><span class="tag ag">Aguardando entrega</span></td><td><div class="actions"><button class="btn ok sm" onclick="formEntrega('${esc(f.id)}')">✓ Entregue</button><button class="btn ghost sm" title="Imprimir termo de entrega" onclick="termoDoFat('${esc(f.id)}')">🖨️</button></div></td></tr>`;});
+  h+=`</tbody></table></div>`;$('#app').innerHTML=h;
+}
+async function setEntregue(id,v){
+  const f=fat.find(x=>x.id===id);
+  try{
+    await db.doc('faturamento/'+id).update({entregue:v?'SIM':'NÃO',entregueEm:v?Date.now():null,entreguePor:v?me.nome:null});
+    if(f&&f.baixaDe){const ex=estoque.find(e=>e.id===f.baixaDe);if(ex)await db.doc('estoque/'+f.baixaDe).update({status:v?'VENDIDO':'PENDENTE'});}
+    toast(v?'Entregue! Foi para os Faturados':'Entrega reaberta','ok');
+  }catch(e){toast('Erro ao salvar','bad');}
+}
+
+/* ============ FATURADOS ============ */
+function viewFat(){
+  const meses=[...new Set(fat.map(f=>(f.data||'').slice(0,7)).filter(Boolean))].sort();
+  const vends=[...new Set(fat.map(f=>f.vendedor).filter(v=>v&&v!=='-'))].sort();
+  const h=`<div class="head"><h2 class="sec">Faturamento</h2><button class="btn pri" onclick="formEditFat()">+ Novo</button></div>
+  <div class="note">Todos os caminhões vendidos. <b style="color:var(--amarelo)">Amarelo = aguardando entrega</b>; verde = vendido/entregue. A entrega se finaliza na aba Pendentes. Use o ✏️ para editar.</div>
+  <div class="tools">
+    <input class="search" id="fq" placeholder="Buscar cliente, modelo, chassi, NF..." value="${esc(fState.q)}">
+    <select id="fm"><option value="">Todos os meses</option>${meses.map(m=>`<option value="${m}" ${fState.mes===m?'selected':''}>${m.split('-').reverse().join('/')}</option>`).join('')}</select>
+    <select id="fv"><option value="">Todos vendedores</option>${vends.map(v=>`<option ${fState.vend===esc(v)?'selected':''}>${esc(v)}</option>`).join('')}</select>
+    <span class="count" id="fc"></span>
+  </div><div class="tblwrap" id="ftbl"></div>`;
+  $('#app').innerHTML=h;
+  $('#fq').oninput=e=>{fState.q=e.target.value;drawF();};
+  $('#fm').onchange=e=>{fState.mes=e.target.value;drawF();};
+  $('#fv').onchange=e=>{fState.vend=e.target.value;drawF();};
+  drawF();
+}
+function drawF(){
+  const q=fState.q.toLowerCase();
+  let rows=fat.filter(f=>{
+    const m=!q||[f.cliente,f.modelo,f.chassi,f.nf].some(x=>(x||'').toString().toLowerCase().includes(q));
+    const mm=!fState.mes||(f.data||'').slice(0,7)===fState.mes;
+    const vv=!fState.vend||f.vendedor===fState.vend;return m&&mm&&vv;
+  });
+  rows.sort((a,b)=>(b.data||'').localeCompare(a.data||''));
+  const total=rows.reduce((s,f)=>s+num(f.venda),0);
+  const fc=$('#fc');if(fc)fc.innerHTML=rows.length+' registros · <b style="color:var(--txt)">'+BRL(total)+'</b>';
+  let h=`<table><thead><tr><th>Data</th><th>Cliente</th><th>Modelo</th><th class="hidem">Chassi</th><th class="hidem">Vendedor</th><th class="hidem">Banco</th><th class="hidem">NF</th><th class="r">Valor</th><th>Situação</th><th></th></tr></thead><tbody>`;
+  if(!rows.length)h+=`<tr><td colspan="10"><div class="empty">Nenhum faturamento.</div></td></tr>`;
+  rows.forEach(f=>{const sim=up(f.entregue)==='SIM';
+    h+=`<tr><td>${fmtD(f.data)}</td><td>${esc(f.cliente)||'—'}</td><td>${esc(f.modelo)||'—'}</td><td class="hidem mono">${esc(f.chassi)||'—'}</td><td class="hidem">${esc(f.vendedor)||'—'}</td><td class="hidem">${esc(f.banco||f.pagto)||'—'}</td><td class="hidem mono">${esc(f.nf)||'—'}</td><td class="r">${BRL(num(f.venda))}</td><td><span class="tag ${sim?'sim':'ag'}">${sim?'Vendido':'Aguardando entrega'}</span></td><td><div class="actions"><button class="btn ghost sm" title="Imprimir termo de entrega" onclick="termoDoFat('${esc(f.id)}')">🖨️</button><button class="btn ghost sm" title="Editar" onclick="formEditFat('${esc(f.id)}')">✏️</button></div></td></tr>`;});
+  h+=`</tbody></table>`;const t=$('#ftbl');if(t)t.innerHTML=h;
+}
+
+/* ============ MODAIS ============ */
+function closeModal(){$('#modal').innerHTML='';}
+function openModal(html){$('#modal').innerHTML=`<div class="ov" onclick="if(event.target===this)closeModal()"><div class="modal">${html}</div></div>`;}
+
+function formCaminhao(id){
+  const e=id?estoque.find(x=>x.id===id):{};
+  const g=k=>esc(e[k]==null?'':e[k]);
+  openModal(`<h3>${id?'Editar caminhão':'Cadastrar caminhão'}</h3><div class="msub">Preencha as informações do veículo${id?'':' que chegou'}.</div>
+  <div class="frm">
+    <div class="full"><label>Modelo</label><input id="c_modelo" value="${g('modelo')}" placeholder="VW 25.460 CTM 6X2"></div>
+    <div><label>Chassi</label><input id="c_chassi" value="${g('chassi')}" placeholder="R034427" ${id?'disabled':''}></div>
+    <div><label>Cor</label><input id="c_cor" value="${g('cor')}" placeholder="BRANCO-GEADA"></div>
+    <div><label>Ano/Modelo</label><input id="c_ano" value="${g('ano')}" placeholder="25/26"></div>
+    <div><label>Câmbio</label><select id="c_cambio"><option value=""></option><option ${up(e.cambio)==='MANUAL'?'selected':''}>MANUAL</option><option ${up(e.cambio)==='AUTOMÁTICO'?'selected':''}>AUTOMÁTICO</option></select></div>
+    <div><label>Filial</label><select id="c_filial">${FILIAIS.map(f=>`<option ${up(e.filial)===f?'selected':''}>${f}</option>`).join('')}</select></div>
+    <div><label>Status</label><select id="c_status"><option ${up(e.status)==='TRÂNSITO'?'':'selected'}>FÍSICO</option><option ${up(e.status)==='TRÂNSITO'?'selected':''}>TRÂNSITO</option></select></div>
+    <div><label>Custo (R$)</label><input id="c_custo" value="${e.custo?num(e.custo):''}" inputmode="numeric" placeholder="450000"></div>
+    <div><label>Preço de venda (R$)</label><input id="c_preco" value="${e.preco?num(e.preco):''}" inputmode="numeric" placeholder="520000"></div>
+    <div><label>Data de entrada</label><input id="c_entrada" type="date" value="${e.entrada?String(e.entrada).slice(0,10):hojeISO()}"></div>
+  </div>
+  <div class="mfoot">${id?`<button class="btn danger left" onclick="delCaminhao('${esc(id)}')">Excluir</button>`:''}
+    <button class="btn ghost" onclick="closeModal()">Cancelar</button>
+    <button class="btn pri" id="c_save">${id?'Salvar':'Cadastrar'}</button></div>`);
+  $('#c_save').onclick=()=>saveCaminhao(id);
+}
+async function saveCaminhao(id){
+  const v=k=>$('#c_'+k).value.trim();
+  const chassi=id?estoque.find(x=>x.id===id).chassi:v('chassi');
+  if(!chassi){toast('Informe o chassi','bad');return;}
+  if(!v('modelo')){toast('Informe o modelo','bad');return;}
+  const docid=id||('est_'+sani(chassi));
+  if(!id&&estoque.some(x=>x.id===docid)){toast('Já existe um caminhão com esse chassi','bad');return;}
+  const prev=id?estoque.find(x=>x.id===id):{};
+  const obj=Object.assign({},prev,{modelo:v('modelo'),chassi,cor:v('cor'),ano:v('ano'),cambio:$('#c_cambio').value,
+    filial:$('#c_filial').value,status:$('#c_status').value,custo:num(v('custo')),preco:num(v('preco')),entrada:v('entrada')||hojeISO()});
+  delete obj.id;
+  if(!id){obj.criadoEm=Date.now();obj.cadPor=me.nome;obj.chave='PENDURADA';}
+  obj.atualizadoEm=Date.now();
+  try{await db.doc('estoque/'+docid).set(obj);closeModal();toast(id?'Caminhão atualizado':'Caminhão cadastrado no estoque','ok');}
+  catch(e){toast('Erro ao salvar','bad');}
+}
+async function delCaminhao(id){
+  if(!confirm('Excluir este caminhão do estoque? Essa ação não pode ser desfeita.'))return;
+  try{await db.doc('estoque/'+id).delete();closeModal();toast('Caminhão excluído','ok');}catch(e){toast('Erro ao excluir','bad');}
+}
+
+/* marcar vendido (1 clique) -> vai p/ Faturamento (aguardando) + Pendentes */
+async function marcarVendido(id){
+  const e=estoque.find(x=>x.id===id);if(!e)return;
+  if(!confirm('Marcar "'+(e.modelo||'')+'" como VENDIDO?\n\nEle sai do estoque disponível e vai para Pendentes de entrega e para o Faturamento (aguardando entrega). Os dados da venda você preenche na hora de dar baixa como Entregue.'))return;
+  const fid='fat_'+Date.now();
+  try{
+    await db.doc('faturamento/'+fid).set({data:hojeISO(),cliente:'',modelo:e.modelo,chassi:e.chassi,vendedor:'',banco:'',nf:'',venda:0,pagto:'',entregue:'NÃO',origem:'ESTOQUE',baixaDe:e.id,criadoEm:Date.now(),cadPor:me.nome});
+    await db.doc('estoque/'+e.id).update({status:'PENDENTE',vendidoEm:Date.now()});
+    toast('Vendido! Foi p/ Pendentes de entrega e Faturamento','ok');
+    cur='pend';renderNav();render();window.scrollTo(0,0);
+  }catch(err){toast('Erro ao salvar','bad');}
+}
+/* finalizar entrega: pede os dados e joga p/ Faturado como vendido */
+function formEntrega(fid){
+  const f=fat.find(x=>x.id===fid);if(!f)return;
+  openModal(`<h3>Finalizar entrega</h3><div class="msub">Preencha os dados da venda. Ao salvar, o caminhão vira <b>Vendido</b> no Faturamento.</div>
+  <div class="frm">
+    <div class="full"><label>Veículo</label><input value="${esc(f.modelo)}" readonly></div>
+    <div class="full"><label>Cliente</label><input id="g_cliente" value="${esc(f.cliente||'')}" placeholder="Cidade / prefeitura / nome"></div>
+    <div><label>Vendedor</label><select id="g_vend"><option value="">Selecione</option>${VENDEDORES.map(v=>`<option ${up(f.vendedor)===v?'selected':''}>${v}</option>`).join('')}</select></div>
+    <div><label>Nº da nota (NF)</label><input id="g_nf" value="${esc(f.nf||'')}" placeholder="40275"></div>
+    <div><label>Banco</label><input id="g_banco" value="${esc(f.banco||f.pagto||'')}" placeholder="Ex.: Traton / Banco do Brasil / Sicredi"></div>
+    <div><label>Valor da venda (R$)</label><input id="g_venda" inputmode="numeric" value="${f.venda?num(f.venda):''}" placeholder="520000"></div>
+    <div><label>Data da entrega</label><input id="g_data" type="date" value="${hojeISO()}"></div>
+  </div>
+  <div class="mfoot"><button class="btn ghost" onclick="closeModal()">Cancelar</button><button class="btn ok" id="g_save">✓ Salvar e faturar</button></div>`);
+  $('#g_save').onclick=()=>salvarEntrega(fid);
+}
+async function salvarEntrega(fid){
+  const f=fat.find(x=>x.id===fid);if(!f)return;
+  const upd={cliente:$('#g_cliente').value.trim(),vendedor:$('#g_vend').value,nf:$('#g_nf').value.trim(),
+    banco:$('#g_banco').value.trim(),venda:num($('#g_venda').value),dataEntrega:$('#g_data').value,
+    entregue:'SIM',entregueEm:Date.now(),entreguePor:me.nome};
+  try{
+    await db.doc('faturamento/'+fid).update(upd);
+    if(f.baixaDe){const ex=estoque.find(e=>e.id===f.baixaDe);if(ex)await db.doc('estoque/'+f.baixaDe).update({status:'VENDIDO'});}
+    closeModal();toast('Faturado! Caminhão entregue e vendido','ok');
+    cur='fat';renderNav();render();window.scrollTo(0,0);
+  }catch(e){toast('Erro ao salvar','bad');}
+}
+/* editar / novo faturamento */
+function formEditFat(fid){
+  const isNew=!fid; const f=isNew?{}:fat.find(x=>x.id===fid);
+  if(!isNew&&!f)return;
+  openModal(`<h3>${isNew?'Novo faturamento':'Editar faturamento'}</h3><div class="msub">${isNew?'Lance uma venda manualmente.':'Ajuste os dados do caminhão.'}</div>
+  <div class="frm">
+    <div class="full"><label>Cliente</label><input id="g_cliente" value="${esc(f.cliente||'')}" placeholder="Cidade / prefeitura / nome"></div>
+    <div class="full"><label>Veículo</label><input id="g_modelo" value="${esc(f.modelo||'')}" placeholder="VW 25.460 CTM 6X2"></div>
+    <div><label>Chassi</label><input id="g_chassi" value="${esc(f.chassi||'')}" placeholder="R034427"></div>
+    <div><label>Vendedor</label><select id="g_vend"><option value="">—</option>${VENDEDORES.map(v=>`<option ${up(f.vendedor)===v?'selected':''}>${v}</option>`).join('')}</select></div>
+    <div><label>Nº NF</label><input id="g_nf" value="${esc(f.nf||'')}"></div>
+    <div><label>Banco</label><input id="g_banco" value="${esc(f.banco||f.pagto||'')}"></div>
+    <div><label>Valor (R$)</label><input id="g_venda" inputmode="numeric" value="${f.venda?num(f.venda):''}"></div>
+    <div><label>Data</label><input id="g_data" type="date" value="${esc((f.data||hojeISO()).slice(0,10))}"></div>
+    <div><label>Situação</label><select id="g_ent"><option value="SIM" ${up(f.entregue)==='SIM'?'selected':''}>Vendido (entregue)</option><option value="NÃO" ${up(f.entregue)!=='SIM'?'selected':''}>Aguardando entrega</option></select></div>
+  </div>
+  <div class="mfoot">${isNew?'':`<button class="btn danger left" onclick="delFat('${esc(fid)}')">Excluir</button>`}<button class="btn ghost" onclick="closeModal()">Cancelar</button><button class="btn pri" id="g_save">Salvar</button></div>`);
+  $('#g_save').onclick=()=>salvarEditFat(fid);
+}
+async function salvarEditFat(fid){
+  const isNew=!fid; const f=isNew?null:fat.find(x=>x.id===fid);
+  const ent=$('#g_ent').value;
+  const base={cliente:$('#g_cliente').value.trim(),modelo:$('#g_modelo').value.trim(),chassi:$('#g_chassi').value.trim(),
+    vendedor:$('#g_vend').value,nf:$('#g_nf').value.trim(),banco:$('#g_banco').value.trim(),
+    venda:num($('#g_venda').value),data:$('#g_data').value||hojeISO(),entregue:ent};
+  if(!base.modelo&&!base.cliente){toast('Informe ao menos cliente ou veículo','bad');return;}
+  try{
+    if(isNew){const nid='fat_'+Date.now();await db.doc('faturamento/'+nid).set(Object.assign({origem:'V.DIRETA',baixaDe:'',criadoEm:Date.now(),cadPor:me.nome},base));}
+    else{await db.doc('faturamento/'+fid).update(base);if(f&&f.baixaDe){const ex=estoque.find(e=>e.id===f.baixaDe);if(ex)await db.doc('estoque/'+f.baixaDe).update({status:ent==='SIM'?'VENDIDO':'PENDENTE'});}}
+    closeModal();toast('Faturamento salvo','ok');
+  }catch(e){toast('Erro ao salvar','bad');}
+}
+async function delFat(fid){
+  if(!confirm('Excluir este faturamento?'))return;
+  const f=fat.find(x=>x.id===fid);
+  try{
+    await db.doc('faturamento/'+fid).delete();
+    if(f&&f.baixaDe){const ex=estoque.find(e=>e.id===f.baixaDe);if(ex)await db.doc('estoque/'+f.baixaDe).update({status:'FÍSICO'});}
+    closeModal();toast('Faturamento excluído','ok');
+  }catch(e){toast('Erro ao excluir','bad');}
+}
+
+/* ============ USUÁRIOS ============ */
+function viewConfig(){
+  let h=`<div class="head"><h2 class="sec">Usuários & acesso</h2><button class="btn pri" onclick="formUser()">+ Novo usuário</button></div>
+  <div class="note">Cada pessoa entra com <b>usuário e senha</b>. É uma trava simples para a equipe — a proteção principal é o link privado do sistema não ser compartilhado por aí.</div>
+  <div class="tblwrap"><table><thead><tr><th>Usuário</th><th>Perfil</th><th>Senha</th><th></th></tr></thead><tbody>`;
+  usuarios.forEach((u,i)=>{h+=`<tr><td><b>${esc(u.nome)}</b></td><td>${u.papel==='admin'?'Administrador':'Usuário'}</td><td class="mono">${esc(String(u.pin).replace(/./g,'•'))}</td>
+    <td><div class="actions"><button class="btn ghost sm" onclick="formUser(${i})">Editar</button>${usuarios.length>1?`<button class="btn danger sm" onclick="delUser(${i})">Remover</button>`:''}</div></td></tr>`;});
+  h+=`</tbody></table></div>`;$('#app').innerHTML=h;
+}
+function formUser(i){
+  const u=(i!=null)?usuarios[i]:{nome:'',pin:'',papel:'admin'};
+  openModal(`<h3>${i!=null?'Editar usuário':'Novo usuário'}</h3><div class="msub">Defina o nome, a senha e o perfil.</div>
+  <div class="frm">
+    <div class="full"><label>Nome de usuário</label><input id="u_nome" value="${esc(u.nome)}" placeholder="Ex.: Guilherme.Breitkopf"></div>
+    <div><label>Senha</label><input id="u_pin" value="${esc(u.pin)}" placeholder="Senha"></div>
+    <div><label>Perfil</label><select id="u_papel"><option value="user" ${u.papel!=='admin'?'selected':''}>Usuário</option><option value="admin" ${u.papel==='admin'?'selected':''}>Administrador</option></select></div>
+  </div>
+  <div class="mfoot"><button class="btn ghost" onclick="closeModal()">Cancelar</button><button class="btn pri" id="u_save">Salvar</button></div>`);
+  $('#u_save').onclick=()=>saveUser(i);
+}
+async function saveUser(i){
+  const nome=$('#u_nome').value.trim(),pin=$('#u_pin').value.trim(),papel=$('#u_papel').value;
+  if(!nome||!pin){toast('Preencha nome e senha','bad');return;}
+  const lista=usuarios.slice();
+  if(i!=null)lista[i]={nome,pin,papel};else{if(lista.some(x=>x.nome.toLowerCase()===nome.toLowerCase())){toast('Já existe esse usuário','bad');return;}lista.push({nome,pin,papel});}
+  try{await db.doc('config/usuarios').set({lista});usuarios=lista;closeModal();render();toast('Usuário salvo','ok');}catch(e){toast('Erro ao salvar','bad');}
+}
+async function delUser(i){
+  if(!confirm('Remover o usuário "'+usuarios[i].nome+'"?'))return;
+  const lista=usuarios.slice();lista.splice(i,1);
+  try{await db.doc('config/usuarios').set({lista});usuarios=lista;render();toast('Usuário removido','ok');}catch(e){toast('Erro ao remover','bad');}
+}
+/* ============ IMPRESSÃO (folha A4 isolada) ============ */
+const PRINT_CSS=`@page{size:A4;margin:11mm}*{box-sizing:border-box}html,body{margin:0;background:#fff;color:#000}
+.t-wrap{font-family:Arial,Helvetica,sans-serif;color:#000;font-size:10px;line-height:1.3;max-width:900px;margin:0 auto}
+.t-title{border:2px solid #000;text-align:center;font-size:16px;font-weight:bold;padding:7px}
+.t-sub{border:2px solid #000;border-top:none;text-align:center;font-size:13px;font-weight:bold;padding:4px}
+.t-grid{display:flex;border:1px solid #000;border-top:none}
+.t-grid>div{flex:1;padding:5px 8px}
+.t-line{border:1px solid #000;border-top:none;padding:4px 8px}
+.sec{border:1px solid #000;border-top:none;text-align:center;font-weight:bold;font-size:12px;padding:3px;background:#efefef}
+.body{border:1px solid #000;border-top:none;padding:5px 8px}
+ul{margin:3px 0 3px 22px;padding:0}li{margin:1px 0}
+.lead{font-weight:bold}
+.sign{display:flex;gap:40px;margin-top:22px}
+.sign>div{flex:1;text-align:center;border-top:1px solid #000;padding-top:3px}
+.obsbox{border:1px solid #000;border-top:none;min-height:46px;padding:5px 8px}
+table{width:100%;border-collapse:collapse}
+.lista-wrap{font-family:Arial,Helvetica,sans-serif;color:#000}
+.lista-head{display:flex;justify-content:space-between;align-items:baseline}
+.lista-title{font-size:19px;font-weight:bold}
+.lista-date{font-size:12px;color:#333}
+.lista-sub{font-size:13px;color:#000;margin:4px 0 10px;border-bottom:2px solid #000;padding-bottom:7px}
+.lista-sub b{font-weight:bold}
+table.lista{width:100%;border-collapse:collapse;font-size:12.5px}
+table.lista thead{display:table-header-group}
+table.lista th{border:1px solid #000;padding:7px 9px;text-align:left;background:#e6e6e6;font-size:11px;text-transform:uppercase;letter-spacing:.3px}
+table.lista td{border:1px solid #000;padding:6px 9px}
+table.lista td.r{text-align:right;white-space:nowrap}
+table.lista tr{page-break-inside:avoid}
+table.lista tbody tr:nth-child(even){background:#f3f3f3}
+.noprint{background:#1f2430;color:#fff;padding:12px;text-align:center;position:sticky;top:0;z-index:10}
+.noprint button{background:#2b6cff;color:#fff;border:none;padding:11px 24px;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}
+.noprint span{display:block;color:#9aa4b2;font-size:12px;margin-top:7px}
+@media print{.noprint{display:none}}`;
+function printContent(html, fname){
+  const bar='<div class="noprint"><button onclick="window.print()">🖨️ Imprimir / Salvar em PDF</button><span>Não abriu a impressão sozinha? Aperte <b>Ctrl + P</b> (no teclado) para imprimir ou salvar em PDF.</span></div>';
+  const doc='<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>'+esc(fname||'Impressão')+'</title><style>'+PRINT_CSS+'</style></head><body>'+bar+html+'<scr'+'ipt>window.addEventListener("load",function(){setTimeout(function(){try{window.focus();window.print();}catch(e){}},400);});<\/scr'+'ipt></body></html>';
+  // abre direto numa aba nova (sem baixar nada)
+  try{
+    const blob=new Blob([doc],{type:'text/html'});
+    const url=URL.createObjectURL(blob);
+    const w=window.open(url,'_blank');
+    if(w){ setTimeout(()=>{try{URL.revokeObjectURL(url);}catch(e){}},60000); return; }
+  }catch(e){}
+  // reserva: escreve direto na janela
+  try{
+    const w2=window.open('','_blank');
+    if(w2&&w2.document){ w2.document.open(); w2.document.write(doc); w2.document.close(); return; }
+  }catch(e){}
+  toast('Libere os pop-ups deste site para abrir a impressão','bad');
+}
+/* ============ TERMO DE ENTREGA ============ */
+function termoHTML(modelo,chassi,cliente){
+  const E=esc, L='_____', LL='_______________';
+  return `<div class="t-wrap">
+    <div class="t-title">TERMO DE ENTREGA TÉCNICA (0km)</div>
+    <div class="t-sub">CONDIÇÕES DE GARANTIA E ENTREGA MANUAL MANUTENÇÕES</div>
+    <div class="t-grid">
+      <div>VEÍCULO: VOLKSWAGEN - <b>${E(modelo)}</b><br><br>CHASSI: <b>${E(chassi)}</b></div>
+      <div>NOTA FISCAL VENDA: ${LL}<br><br>DATA EMISSÃO DA NF: ${L}/${L}/${L}<br><br>DATA INÍCIO GARANTIA: ${L}/${L}/${L}</div>
+    </div>
+    <div class="t-line">CLIENTE: <b>${E(cliente)||'_____________________________________________'}</b></div>
+    <div class="t-line">Certificamos que todos os itens de preparação antes da entrega e na entrega foram verificados, inspeções e operações foram executadas para assegurar satisfação com seu novo veículo.</div>
+    <div class="sec">INFORMAÇÕES AO PROPRIETÁRIO</div>
+    <div class="body"><ul>
+      <li>Apresentação e explicação do manual do proprietário.</li>
+      <li>Informação sobre os termos de garantia.</li>
+      <li>Informação sobre as revisões periódicas de manutenção (prazos, limites e carências).</li>
+      <li>0800-Inclusive sinistros.</li>
+      <li>Localização Pneu Socorro/ Chave de Roda/ Macaco/ Triângulo.</li>
+      <li>Informação sobre pesquisa de satisfação montadora.</li>
+      <li>Opção de compra de garantia estendida.</li>
+      <li>Apresentação pessoal e/ou cartão do consultor técnico</li>
+      <li>Serviços Disponíveis - Folder</li></ul></div>
+    <div class="sec">CARACTERÍSTICAS DE OPERAÇÃO DO VEÍCULO</div>
+    <div class="body"><ul>
+      <li>Utilização das chaves (principal e reserva)</li>
+      <li>Operação dos interruptores de luzes interna e externas</li>
+      <li>Operação do limpador/lavador do pára-brisa</li>
+      <li>Operação do sistema de áudio</li>
+      <li>Operação dos espelhos retrovisores</li>
+      <li>Operação do ar condicionado</li>
+      <li>Operação dos interruptores do painel</li>
+      <li>Liberação, operação da tampa do compartimento do motor</li>
+      <li>Travas de segurança para crianças</li>
+      <li>Travas manuais/elétricas das portas</li>
+      <li>Operação dos cintos de segurança/air bag</li>
+      <li>Operação dos controles de ajuste dos bancos</li>
+      <li>Operação dos cintos de segurança</li>
+      <li>Conferência Buzinas</li>
+      <li>Outras características peculiares do veículo que sejam solicitadas pelo proprietário</li></ul>
+      <div>Obs.: Alguns dos itens acima podem não se aplicar ao veículo adquirido.</div></div>
+    <div class="sec">ENTREGAS AO PROPRIETÁRIO</div>
+    <div class="body"><ul>
+      <li>Entrega de todos os itens/mercadorias descritos na nota fiscal.</li>
+      <li>Entrega das Chaves (principal e reserva).</li>
+      <li>Entrega do Manual do Proprietário.</li></ul>
+      <div style="margin-top:6px">Data Entrega: ${L}/${L}/${L}&nbsp;&nbsp;&nbsp;Hora Entrega: ${LL}&nbsp;&nbsp;&nbsp;Assinatura do Cliente: ${LL}</div></div>
+    <div class="sec">PROGRAMA DE MANUTENÇÃO DO SEU VEÍCULO</div>
+    <div class="body">
+      <p>A garantia contratual tem efeito a partir da data de faturamento do veículo ao cliente. <b>Todas as revisões periódicas deverão ser executadas em conformidade com o manual de manutenção e garantia</b>, pois o cumprimento do plano de revisão possibilita que possam ser detectadas e evitadas eventuais falhas em quaisquer componentes, de forma assegurar o funcionamento harmônico e adequado do veículo e não comprometer a garantia concedida.</p>
+      <p style="margin-top:5px">Para ter direito à cobertura da garantia de fábrica, o plano de manutenção deverá ser cumprido dentro dos prazos e valores de quilometragem exigidos (o que ocorrer primeiro), e caberá à montadora (fabricante) a análise e o deferimento da ação de cobertura de Garantia de Fábrica.</p>
+      <p style="margin-top:5px;text-align:center">Revisão com troca de Óleo Lubrificante do Motor | <b>CONSULTE SEU MANUAL DE MANUTENÇÃO E GARANTIA</b></p></div>
+    <div class="sec">GARANTIA</div>
+    <div class="body">
+      <div><span class="lead">MOTOR:</span> Todas as partes internas, engrenagens, bombas de acionamento, coletor de admissão e sistema de escapamento.</div>
+      <div><span class="lead">ALIMENTAÇÃO:</span> Bombas de acionamento, medidores, tubos, bicos, válvulas, unidade de controle de injeção, sistema de ignição.</div>
+      <div><span class="lead">ELÉTRICA:</span> Motores elétricos, faróis, alternadores, reguladores, cabeamento, módulos, sensores, terminais, comandos e bateria.</div>
+      <div><span class="lead">DIREÇÃO:</span> Caixa de direção e todos sistema de direção, bombas, tubulações, reservatório, correias, braços axiais e auxiliares.</div>
+      <div><span class="lead">CÂMBIO:</span> Todos os seus componentes internos, alavanca seletora, conexões, tubulações e sensores.</div>
+      <div><span class="lead">MECÂNICA:</span> Todos os componentes internos do eixo traseiro e dianteiro, todos componentes internos de tração, rolamentos, eixos, servofreio, cilindros, bombas, pinças, reguladores, sistema ABS, todas carcaças*, rodas, acionadores, tubulações.</div>
+      <div><span class="lead">OUTROS:</span> Bancos, trilhos, maquinário, acionadores mecânicos, coberturas, cinto segurança*, conjunto de som, acionadores, módulos elétricos, teto solar, espelhos*, placa de identificação, tapetes, maçanetas.</div>
+      <div style="margin-top:4px">*ITENS NÃO COBERTOS POR DANOS DE ACIDENTES, OU SINISTROS</div>
+      <div style="margin-top:4px">Segue abaixo relação de itens considerados itens de consumo e de desgaste natural:</div></div>
+    <div class="sec">CONSUMO</div>
+    <div class="body">
+      <div><span class="lead">MOTOR:</span> Óleo Lubrificante, filtros, suportes, parafusos, porcas, anéis, produtos de limpeza interna e externa e aditivos, descarbonização, fluídos, líquidos, regulagens, mão de obra.</div>
+      <div><span class="lead">ALIMENTAÇÃO:</span> Combustível, Aditivos, filtros, limpeza de sistema de alimentação, limpeza de válvulas injetoras, corpo de válvulas injetoras, descarbonização, revisões, mão de obra.</div>
+      <div><span class="lead">ELÉTRICA:</span> Lâmpadas, faróis, fusíveis, velas de ignição e lentes de faróis.</div>
+      <div><span class="lead">DIREÇÃO:</span> Fluídos, líquidos e óleos, anéis, porcas, parafusos, vedações.</div>
+      <div><span class="lead">CÂMBIO:</span> Fluídos, líquidos e óleos, anéis, porcas, parafusos, vedações.</div>
+      <div><span class="lead">MECÂNICA:</span> Correias, parafusos, polias, tensores, fluído de embreagem, pastilhas de freio, discos de freio, ajustes, alinhamento, geometria, balanceamento de rodas, amortecedores, buchas de borracha, coifas de borracha, batentes, de borrachas, conjunto de embreagem.</div>
+      <div><span class="lead">OUTROS:</span> Palhetas, borrachas e refis de substituição, anéis de borracha, reapertos, barulhos, ajustes de carroceria, verificações, lavagens, graxas, silicone, estopas, pneus.</div></div>
+    <div class="body" style="border-top:1px solid #000;margin-top:6px">Afirmo ter recebido todas as informações inerentes a CONDIÇÕES GERAIS DE USO, MANUTENÇÃO PERIÓDICA E COBERTURA DO VEÍCULO EM GARANTIA.</div>
+    <div class="t-line" style="border-top:none">Declaro também que recebi a guia para pagamento IPVA, sendo o pagamento deste de minha responsabilidade.</div>
+    <div class="obsbox">Observação:</div>
+    <div class="sign"><div>Assinatura do Cliente</div><div>Assinatura do Vendedor</div></div>
+  </div>`;
+}
+function openTermo(modelo,chassi,cliente){
+  openModal(`<h3>Termo de entrega</h3><div class="msub">Veículo e chassi já vêm preenchidos. Digite o cliente e imprima (ou salve em PDF).</div>
+  <div class="frm">
+    <div class="full"><label>Veículo</label><input id="t_modelo" value="${esc(modelo)}" readonly></div>
+    <div class="full"><label>Chassi completo (veio o final — complete o resto antes de imprimir)</label><input id="t_chassi" value="${esc(chassi)}" placeholder="Ex.: 9536B8TL9VR037684"></div>
+    <div class="full"><label>Cliente (digite — cidade / prefeitura / nome)</label><input id="t_cliente" value="${esc(cliente||'')}" placeholder="Ex.: MUNICÍPIO DE TIMBÓ GRANDE"></div>
+  </div>
+  <div class="mfoot"><button class="btn ghost" onclick="closeModal()">Cancelar</button><button class="btn pri" id="t_print">🖨️ Imprimir termo</button></div>`);
+  $('#t_print').onclick=()=>{
+    const c=$('#t_cliente').value.trim();
+    const ch=$('#t_chassi').value.trim()||chassi;
+    closeModal();
+    printContent(termoHTML(modelo,ch,c),'Termo de entrega '+ch);
+  };
+  setTimeout(()=>{const el=$('#t_chassi');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}},60);
+}
+function termoDoEstoque(id){const e=estoque.find(x=>x.id===id);if(!e)return;const f=fat.find(x=>x.baixaDe===id);openTermo(e.modelo,e.chassi,f?f.cliente:'');}
+function termoDoFat(id){const f=fat.find(x=>x.id===id);if(!f)return;openTermo(f.modelo,f.chassi,f.cliente);}
+window.termoDoEstoque=termoDoEstoque;window.termoDoFat=termoDoFat;window.openTermo=openTermo;
+window.atualizarEstoque=atualizarEstoque;window.imprimirEstoque=imprimirEstoque;
+window.logout=logout;window.setEntregue=setEntregue;window.formCaminhao=formCaminhao;window.saveCaminhao=saveCaminhao;
+window.delCaminhao=delCaminhao;window.marcarVendido=marcarVendido;window.closeModal=closeModal;
+window.formEntrega=formEntrega;window.salvarEntrega=salvarEntrega;window.formEditFat=formEditFat;window.salvarEditFat=salvarEditFat;window.delFat=delFat;
+window.formUser=formUser;window.saveUser=saveUser;window.delUser=delUser;window.setChave=setChave;window.entregarEstoque=entregarEstoque;
+</script>
+</body>
+</html>
